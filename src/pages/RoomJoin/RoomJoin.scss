@@ -1,0 +1,47 @@
+.main-container {
+  display: flex;
+  flex-direction: column;
+
+  .container-row {
+    display: flex;
+    align-items: center;
+    justify-content: flex-end;
+    margin-top: 15px;
+    line-height: 35px;
+  }
+
+  input {
+    width: 150px;
+    height: 35px;
+    margin-left: 15px;
+    padding-left: 10px;
+    outline: none;
+    border: none;
+    border-radius: 5px;
+  }
+
+  .join-button {
+    height: 40px;
+    margin-top: 35px;
+    outline: none;
+    border: none;
+    border-radius: 15px;
+    color: #d8e9ef;
+    // background-color: #4ea1d3;
+    background-color: #1F2544;
+    font-size: 25px;
+    font-weight: 500;
+    cursor: pointer;
+
+    :hover {
+      background-color: #7bb1d1;
+      cursor: pointer;
+    }
+  }
+
+  .error {
+    margin-top: 10px;
+    font-size: 20px;
+    color: #e85a71;
+  }
+}
