@@ -1,67 +1,340 @@
-.room-container {
+.room-page {
   display: flex;
-  width: 100%;
-  max-height: 100vh;
+  flex-direction: column;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh; /* dynamic viewport height for mobile browser URL bar fixes */
+  background: #202124; // Google Meet's exact dark gray
+  overflow: hidden;
+  font-family: var(--font-family);
+}
+
+/* ─── Header ─────────────────────────────────────────── */
+.room-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 20px;
+  height: 56px;
+  background: #202124;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  flex-shrink: 0;
+  z-index: 10;
+}
+
+.meet-logo-sm span {
+  font-size: 17px;
+  font-weight: 700;
+  color: var(--accent-primary);
+}
+
+.room-id-badge {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-full);
+  padding: 5px 12px;
+  font-size: 13px;
+  color: var(--text-secondary);
+
+  span { font-family: monospace; letter-spacing: 0.5px; }
+}
+
+.copy-id-btn {
+  background: none;
+  border: none;
+  cursor: pointer;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  padding: 2px;
+  border-radius: 4px;
+  transition: color var(--transition-fast);
+  &:hover { color: var(--text-primary); }
+}
+
+.participant-count {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--text-secondary);
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-full);
+  padding: 5px 12px;
+}
+
+/* ─── Body ───────────────────────────────────────────── */
+.room-body {
+  display: flex;
+  flex: 1;
+  overflow: hidden;
+}
+
+.video-area {
+  position: relative;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  min-width: 0;
+}
+
+/* ─── Video Grid ─────────────────────────────────────── */
+.video-grid {
+  flex: 1;
+  display: flex;
   flex-direction: row;
+  flex-wrap: wrap;
+  align-content: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 12px 12px calc(var(--bottom-bar-height) + 20px);
+  overflow: hidden;
 
-  .video-bar-container {
-    position: relative;
+  @media (max-width: 480px) {
+    padding: 8px 8px calc(var(--bottom-bar-height) + 16px);
+    gap: 5px;
+  }
+}
+
+/* ─── Video Tile ─────────────────────────────────────── */
+.video-tile {
+  position: relative;
+  border-radius: 12px;
+  overflow: hidden;
+  background: #3c4043; // Google Meet tile background
+  flex-shrink: 0;
+  transition: box-shadow 0.2s ease;
+
+  &:hover {
+    box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.6);
+  }
+}
+
+/* ─── Video element ──────────────────────────────────── */
+.tile-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  cursor: pointer;
+  // Mirror local video
+  transform: scaleX(-1);
+
+  &--no-mirror {
+    transform: none;
+  }
+
+  &--hidden {
+    opacity: 0;
+    pointer-events: none;
+  }
+}
+
+/* Don't mirror remote tiles */
+.video-tile:not(:first-child) .tile-video {
+  transform: none;
+}
+
+/* ─── Camera OFF Overlay ─────────────────────────────── */
+.tile-cam-off {
+  position: absolute;
+  inset: 0;
+  background: #3c4043;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  z-index: 2;
+}
+
+.tile-avatar-ring {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  font-weight: 700;
+  color: white;
+  box-shadow: 0 4px 16px rgba(26, 115, 232, 0.4);
+
+  @media (max-width: 480px) {
+    width: 52px;
+    height: 52px;
+    font-size: 22px;
+  }
+}
+
+.cam-off-label {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  color: rgba(255, 255, 255, 0.5);
+}
+
+/* ─── Presenting Badge ───────────────────────────────── */
+.presenting-badge {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(26, 115, 232, 0.9);
+  border-radius: var(--radius-full);
+  padding: 4px 12px;
+  font-size: 11px;
+  font-weight: 600;
+  color: white;
+  z-index: 4;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.4);
+}
+
+/* ─── Tile Footer ─ ALWAYS VISIBLE (like Google Meet) ── */
+.tile-footer {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px 8px;
+  background: linear-gradient(to top, rgba(0,0,0,0.75) 0%, rgba(0,0,0,0.3) 70%, transparent 100%);
+  z-index: 3;
+  min-height: 36px;
+}
+
+.tile-mic-status {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+/* Mic icon circle */
+.mic-dot {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.55);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #e8eaed; // active = light gray
+
+  // Muted = red background
+  &--muted {
+    background: var(--accent-red);
+    color: white;
+  }
+}
+
+.tile-name {
+  flex: 1;
+  font-size: 12px;
+  font-weight: 500;
+  color: #e8eaed;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  text-shadow: 0 1px 3px rgba(0,0,0,0.9);
+  min-width: 0;
+}
+
+.you-badge {
+  font-size: 10px;
+  font-weight: 400;
+  color: rgba(255,255,255,0.6);
+  margin-left: 2px;
+}
+
+.tile-cam-indicator {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+}
+
+/* ─── Media Error Overlay ────────────────────────────── */
+.media-error-overlay {
+  position: absolute;
+  inset: 0;
+  background: rgba(17, 24, 39, 0.95);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 100;
+  padding: 20px;
+}
+
+.media-error-card {
+  background: var(--bg-secondary);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: var(--radius-md);
+  padding: 32px 24px;
+  max-width: 440px;
+  width: 100%;
+  text-align: center;
+  box-shadow: var(--shadow-lg);
+  animation: scaleIn 0.3s ease;
+
+  .error-icon {
+    font-size: 40px;
+    display: block;
+    margin-bottom: 16px;
+  }
+
+  h3 {
+    font-size: 20px;
+    font-weight: 600;
+    color: var(--text-primary);
+    margin-bottom: 12px;
+  }
+
+  p {
+    font-size: 14px;
+    color: var(--text-secondary);
+    line-height: 1.5;
+    margin-bottom: 16px;
+  }
+
+  .error-tip {
+    font-size: 12px;
+    color: var(--text-muted);
+    background: rgba(255, 255, 255, 0.03);
+    border-radius: var(--radius-sm);
+    padding: 10px;
+    margin-bottom: 24px;
+    text-align: left;
+  }
+
+  .error-btn {
     width: 100%;
-    height: 100vh;
-  }
+    padding: 12px;
+    border-radius: var(--radius-full);
+    border: none;
+    background: var(--accent-primary);
+    color: white;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background var(--transition-fast);
 
-  .video-container {
-    max-width: 100%;
-    height: 92%;
-    display: flex;
-    flex-direction: row;
-    justify-content: space-around;
-    flex-wrap: wrap;
-    align-items: center;
-    padding: 15px;
-    box-sizing: border-box;
-    gap: 10px;
-  }
-
-  .video-box {
-    position: relative;
-    display: flex;
-    justify-content: center;
-    align-items: center;
-
-    >video {
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 100%;
-      border-radius: 50px;
-    }
-
-    :hover {
-      >i {
-        display: block;
-      }
-    }
-
-    // .fa-icon {
-    .zoom-icon {
-      display: none;
-      position: absolute;
-      right: 15px;
-      top: 15px;
-    }
-
-    .mic-icon {
-      position: absolute;
-      left: 15px;
-      top: 15px;
+    &:hover {
+      background: var(--accent-primary-hover);
     }
   }
+}
 
-
-  .user-name {
-    position: absolute;
-    font-size: calc(20px + 5vmin);
-    z-index: 1;
-  }
+@keyframes scaleIn {
+  from { opacity: 0; transform: scale(0.95); }
+  to   { opacity: 1; transform: scale(1); }
 }

@@ -1,47 +1,391 @@
-.main-container {
+.join-page {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh; /* Dynamic height to avoid browser chrome overlaps */
+  background: var(--bg-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  font-family: var(--font-family);
+}
+
+/* ─── Animated blobs ─────────────────────────────────── */
+.bg-blob {
+  position: absolute;
+  border-radius: 50%;
+  filter: blur(80px);
+  opacity: 0.15;
+  pointer-events: none;
+  animation: blobFloat 8s ease-in-out infinite;
+}
+.blob-1 {
+  width: 500px;
+  height: 500px;
+  background: #1a73e8;
+  top: -150px;
+  left: -150px;
+  animation-delay: 0s;
+}
+.blob-2 {
+  width: 400px;
+  height: 400px;
+  background: #34a853;
+  bottom: -100px;
+  right: -100px;
+  animation-delay: -3s;
+}
+.blob-3 {
+  width: 300px;
+  height: 300px;
+  background: #9c27b0;
+  top: 60%;
+  left: 30%;
+  animation-delay: -6s;
+}
+
+@keyframes blobFloat {
+  0%, 100% { transform: translate(0, 0) scale(1); }
+  33%       { transform: translate(20px, -20px) scale(1.05); }
+  66%       { transform: translate(-15px, 15px) scale(0.97); }
+}
+
+/* ─── Layout wrapper ─────────────────────────────────── */
+.join-wrapper {
+  display: flex;
+  align-items: stretch;
+  gap: 32px;
+  width: 100%;
+  max-width: 980px;
+  padding: 24px;
+  z-index: 1;
+
+  @media (max-width: 768px) {
+    flex-direction: column;
+    align-items: center;
+    gap: 20px;
+    overflow-y: auto;
+    max-height: 100vh;
+  }
+}
+
+/* ─── Camera Preview Panel ───────────────────────────── */
+.preview-panel {
   display: flex;
   flex-direction: column;
+  gap: 12px;
+  flex: 1;
+  min-width: 0;
 
-  .container-row {
-    display: flex;
-    align-items: center;
-    justify-content: flex-end;
-    margin-top: 15px;
-    line-height: 35px;
+  @media (max-width: 768px) {
+    width: 100%;
+    max-width: 480px;
+  }
+}
+
+.preview-video-container {
+  position: relative;
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  background: #0d1117;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--border-glass);
+  box-shadow: var(--shadow-lg);
+}
+
+.preview-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+  display: block;
+
+  &.camera-off {
+    opacity: 0;
+  }
+}
+
+.no-camera {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  height: 100%;
+  color: var(--text-muted);
+  gap: 12px;
+
+  p {
+    font-size: 14px;
+  }
+}
+
+.camera-off-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.8);
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.avatar-circle {
+  width: 72px;
+  height: 72px;
+  border-radius: 50%;
+  background: var(--accent-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 28px;
+  font-weight: 600;
+  color: white;
+}
+
+/* ─── Preview controls (mic/cam buttons on video) ────── */
+.preview-controls {
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 10px;
+  z-index: 2;
+}
+
+.preview-btn {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(10px);
+  color: white;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--transition-fast), transform var(--transition-fast);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+
+  &:hover {
+    background: rgba(255, 255, 255, 0.15);
+    transform: scale(1.08);
+  }
+
+  &.inactive {
+    background: var(--accent-red);
+    border-color: transparent;
+  }
+}
+
+.preview-caption {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+  padding-left: 4px;
+}
+
+/* ─── Join Card ──────────────────────────────────────── */
+.join-card {
+  width: 380px;
+  flex-shrink: 0;
+  background: var(--bg-card);
+  backdrop-filter: blur(20px);
+  border-radius: var(--radius-xl);
+  border: 1px solid var(--border-glass);
+  padding: 36px 32px;
+  box-shadow: var(--shadow-lg);
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+
+  @media (max-width: 768px) {
+    width: 100%;
+    max-width: 480px;
+    padding: 28px 24px;
+  }
+}
+
+/* ─── Header ─────────────────────────────────────────── */
+.join-header {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  h1 {
+    font-size: 24px;
+    font-weight: 700;
+    color: var(--text-primary);
+    line-height: 1.2;
+  }
+
+  p {
+    font-size: 14px;
+    color: var(--text-muted);
+  }
+}
+
+.meet-logo {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+
+  span {
+    font-size: 18px;
+    font-weight: 700;
+    color: var(--accent-primary);
+    letter-spacing: -0.3px;
+  }
+}
+
+.logo-icon {
+  width: 36px;
+  height: 36px;
+  background: var(--accent-primary);
+  border-radius: var(--radius-sm);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: white;
+}
+
+/* ─── Form Fields ────────────────────────────────────── */
+.form-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  label {
+    font-size: 13px;
+    font-weight: 500;
+    color: var(--text-secondary);
+    padding-left: 2px;
   }
 
   input {
-    width: 150px;
-    height: 35px;
-    margin-left: 15px;
-    padding-left: 10px;
+    width: 100%;
+    height: 46px;
+    background: var(--bg-glass);
+    border: 1.5px solid var(--border-subtle);
+    border-radius: var(--radius-md);
+    color: var(--text-primary);
+    font-size: 14px;
+    font-family: var(--font-family);
+    padding: 0 14px;
+    transition: border-color var(--transition-fast), background var(--transition-fast);
     outline: none;
-    border: none;
-    border-radius: 5px;
-  }
 
-  .join-button {
-    height: 40px;
-    margin-top: 35px;
-    outline: none;
-    border: none;
-    border-radius: 15px;
-    color: #d8e9ef;
-    // background-color: #4ea1d3;
-    background-color: #1F2544;
-    font-size: 25px;
-    font-weight: 500;
-    cursor: pointer;
+    &::placeholder {
+      color: var(--text-muted);
+    }
 
-    :hover {
-      background-color: #7bb1d1;
-      cursor: pointer;
+    &:focus {
+      border-color: var(--accent-primary);
+      background: var(--bg-glass-hover);
     }
   }
+}
 
-  .error {
-    margin-top: 10px;
-    font-size: 20px;
-    color: #e85a71;
+.room-input-wrapper {
+  position: relative;
+  display: flex;
+  align-items: center;
+
+  input {
+    padding-right: 80px;
   }
+}
+
+.room-actions {
+  position: absolute;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+}
+
+.icon-btn {
+  width: 30px;
+  height: 30px;
+  border: none;
+  background: var(--bg-glass-hover);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: background var(--transition-fast), color var(--transition-fast);
+
+  &:hover {
+    background: var(--border-glass);
+    color: var(--text-primary);
+  }
+}
+
+.room-hint {
+  font-size: 11px;
+  color: var(--text-muted);
+  padding-left: 4px;
+}
+
+/* ─── Error Banner ───────────────────────────────────── */
+.error-banner {
+  background: rgba(234, 67, 53, 0.15);
+  border: 1px solid rgba(234, 67, 53, 0.4);
+  border-radius: var(--radius-sm);
+  padding: 10px 14px;
+  color: #f28b82;
+  font-size: 13px;
+  animation: slideIn 0.2s ease;
+}
+
+@keyframes slideIn {
+  from { opacity: 0; transform: translateY(-4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* ─── Join Button ────────────────────────────────────── */
+.join-btn {
+  width: 100%;
+  height: 50px;
+  background: var(--accent-primary);
+  border: none;
+  border-radius: var(--radius-full);
+  color: white;
+  font-size: 15px;
+  font-weight: 600;
+  font-family: var(--font-family);
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  transition: background var(--transition-fast), transform var(--transition-fast),
+    box-shadow var(--transition-fast);
+  box-shadow: 0 4px 15px rgba(26, 115, 232, 0.35);
+
+  &:hover {
+    background: var(--accent-primary-hover);
+    transform: translateY(-1px);
+    box-shadow: 0 6px 20px rgba(26, 115, 232, 0.5);
+  }
+
+  &:active {
+    transform: translateY(0);
+  }
+}
+
+/* ─── Footer ─────────────────────────────────────────── */
+.join-footer {
+  text-align: center;
+  font-size: 11px;
+  color: var(--text-muted);
 }

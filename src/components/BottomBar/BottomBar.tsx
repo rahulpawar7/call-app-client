@@ -1,7 +1,32 @@
-import React, { useCallback } from "react";
-import "./Bottom.scss";
+import React, { useCallback } from 'react';
+import {
+  FiVideo,
+  FiVideoOff,
+  FiMic,
+  FiMicOff,
+  FiMessageSquare,
+  FiMonitor,
+  FiPhoneOff,
+  FiChevronUp,
+} from 'react-icons/fi';
+import Icon from '../../utils/Icon';
+import './Bottom.scss';
 
-const BottomBar = ({
+interface BottomBarProps {
+  clickChat: (e: React.MouseEvent) => void;
+  clickCameraDevice: (e: React.MouseEvent) => void;
+  goToBack: (e?: React.MouseEvent) => void;
+  toggleCameraAudio: (e: React.MouseEvent<HTMLElement>) => void;
+  userVideoAudio: { video: boolean; audio: boolean } | undefined;
+  clickScreenSharing: () => void | Promise<void>;
+  screenShare: boolean;
+  videoDevices: MediaDeviceInfo[];
+  showVideoDevices: boolean;
+  setShowVideoDevices: React.Dispatch<React.SetStateAction<boolean>>;
+  unreadCount?: number;
+}
+
+const BottomBar: React.FC<BottomBarProps> = ({
   clickChat,
   clickCameraDevice,
   goToBack,
@@ -12,119 +37,125 @@ const BottomBar = ({
   videoDevices,
   showVideoDevices,
   setShowVideoDevices,
-}: any) => {
-  const handleToggle = useCallback(
-    (e: any) => {
-      setShowVideoDevices((state: any) => !state);
+  unreadCount = 0,
+}) => {
+  const isCameraOn = userVideoAudio?.video !== false;
+  const isMicOn = userVideoAudio?.audio !== false;
+
+  const handleToggleDevices = useCallback(
+    (e: React.MouseEvent) => {
+      e.stopPropagation();
+      setShowVideoDevices((s) => !s);
     },
-    [setShowVideoDevices]
+    [setShowVideoDevices],
   );
 
   return (
-    <div className="bar">
-      <div className="left">
-        <div
-          onClick={toggleCameraAudio}
-          data-switch="video"
-          className="camera-button"
-        >
-          <div>
-            {userVideoAudio ? (
-              <>
-                {userVideoAudio?.video ? (
-                  <div className="fas fa-video fa-icon"></div>
-                ) : (
-                  <div className="fas fa-video-slash fa-icon"></div>
-                )}
-              </>
-            ) : (
-              <div className="fas fa-video fa-icon"></div>
-            )}
+    <div className="bottom-bar">
+      <div className="bottom-bar-inner">
+        {/* ── Left Group: Mic & Camera ── */}
+        <div className="bar-group">
+          {/* Mic */}
+          <div className="bar-btn-wrapper">
+            <button
+              className={`bar-btn ${!isMicOn ? 'bar-btn--danger' : ''}`}
+              data-switch="audio"
+              onClick={toggleCameraAudio as any}
+              title={isMicOn ? 'Mute microphone' : 'Unmute microphone'}
+            >
+              <Icon icon={isMicOn ? FiMic : FiMicOff} size={20} />
+            </button>
+            <span className="bar-label">{isMicOn ? 'Mute' : 'Unmuted'}</span>
           </div>
-          Camera
-        </div>
-        {showVideoDevices && (
-          <div className="switch-list">
-            {videoDevices?.length > 0 &&
-              videoDevices?.map(
-                (device: {
-                  deviceId: React.Key | null | undefined;
-                  label:
-                    | string
-                    | number
-                    | boolean
-                    | React.ReactElement<
-                        any,
-                        string | React.JSXElementConstructor<any>
-                      >
-                    | Iterable<React.ReactNode>
-                    | React.ReactPortal
-                    | null
-                    | undefined;
-                }) => {
-                  return (
-                    <div
-                      key={device.deviceId}
-                      onClick={clickCameraDevice}
-                      data-value={device.deviceId}
-                    >
-                      {device.label}
-                    </div>
-                  );
-                }
+
+          {/* Camera + device picker */}
+          <div className="bar-btn-wrapper">
+            <div className="camera-combo">
+              <button
+                className={`bar-btn ${!isCameraOn ? 'bar-btn--danger' : ''}`}
+                data-switch="video"
+                onClick={toggleCameraAudio as any}
+                title={isCameraOn ? 'Turn off camera' : 'Turn on camera'}
+              >
+                <Icon icon={isCameraOn ? FiVideo : FiVideoOff} size={20} />
+              </button>
+              {videoDevices.length > 1 && (
+                <button
+                  className="device-chevron"
+                  onClick={handleToggleDevices}
+                  title="Switch camera"
+                >
+                  <Icon
+                    icon={FiChevronUp}
+                    size={12}
+                    style={{
+                      transform: showVideoDevices ? 'rotate(180deg)' : 'rotate(0deg)',
+                      transition: '0.2s',
+                      display: 'block',
+                    }}
+                  />
+                </button>
               )}
-            <div>Switch Camera</div>
-          </div>
-        )}
-        <div
-          onClick={handleToggle}
-          className="switch-menu"
-          style={{ display: videoDevices?.length === 0 ? "none" : "block" }}
-        >
-          <i className="fas fa-angle-up"></i>
-        </div>
-        <div
-          onClick={toggleCameraAudio}
-          data-switch="audio"
-          className="camera-button"
-        >
-          <div>
-            {userVideoAudio ? (
-              <>
-                {userVideoAudio?.audio ? (
-                  <div className="fas fa-microphone fa-icon"></div>
-                ) : (
-                  <div className="fas fa-microphone-slash fa-icon"></div>
-                )}
-              </>
-            ) : (
-              <div className="fas fa-microphone fa-icon"></div>
+            </div>
+            <span className="bar-label">{isCameraOn ? 'Camera' : 'Start cam'}</span>
+
+            {/* Camera device picker popup */}
+            {showVideoDevices && (
+              <div className="device-popup" onClick={(e) => e.stopPropagation()}>
+                <div className="device-popup-header">Select Camera</div>
+                {videoDevices.map((device) => (
+                  <div
+                    key={device.deviceId}
+                    className="device-option"
+                    data-value={device.deviceId}
+                    onClick={clickCameraDevice}
+                  >
+                    <Icon icon={FiVideo} size={13} />
+                    {device.label || `Camera ${device.deviceId.slice(0, 6)}`}
+                  </div>
+                ))}
+              </div>
             )}
           </div>
-          Audio
         </div>
-      </div>
-      <div className="center">
-        <div className="chat-button" onClick={clickChat}>
-          <div>
-            <div className="fas fa-comments fa-icon"></div>
+
+        {/* ── Center Group: Chat & Screen ── */}
+        <div className="bar-group bar-group--center">
+          <div className="bar-btn-wrapper">
+            <button
+              className={`bar-btn ${screenShare ? 'bar-btn--active' : ''}`}
+              onClick={clickScreenSharing}
+              title={screenShare ? 'Stop sharing' : 'Share screen'}
+            >
+              <Icon icon={FiMonitor} size={20} />
+              {screenShare && <span className="sharing-dot" />}
+            </button>
+            <span className="bar-label">{screenShare ? 'Stop share' : 'Share'}</span>
           </div>
-          Chat
-        </div>
-        <div className="screen-button" onClick={clickScreenSharing}>
-          <div>
-            <div
-              className={`fas fa-desktop ${
-                screenShare ? "sharing" : ""
-              } fa-icon`}
-            ></div>
+
+          <div className="bar-btn-wrapper">
+            <button className="bar-btn" onClick={clickChat} title="Open chat">
+              <Icon icon={FiMessageSquare} size={20} />
+              {unreadCount > 0 && (
+                <span className="unread-badge">{unreadCount > 9 ? '9+' : unreadCount}</span>
+              )}
+            </button>
+            <span className="bar-label">Chat</span>
           </div>
-          Share Screen
         </div>
-      </div>
-      <div>
-        <div onClick={goToBack} className="stop-button">
-          Stop
+
+        {/* ── Right Group: Leave ── */}
+        <div className="bar-group bar-group--right">
+          <div className="bar-btn-wrapper">
+            <button
+              className="bar-btn bar-btn--leave"
+              onClick={goToBack as any}
+              title="Leave meeting"
+            >
+              <Icon icon={FiPhoneOff} size={20} />
+            </button>
+            <span className="bar-label">Leave</span>
+          </div>
         </div>
       </div>
     </div>

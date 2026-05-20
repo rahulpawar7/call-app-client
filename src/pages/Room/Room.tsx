@@ -1,768 +1,564 @@
-import React, { SetStateAction, useEffect, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
-import Peer from "simple-peer";
-import BottomBar from "../../components/BottomBar/BottomBar";
-import Chat from "../../components/Chat/Chat";
-import VideoCard from "../../components/Video/VideoCard";
-import socket from "../../constants/socket";
-import "./Room.scss";
+import React, { useEffect, useRef, useState, useCallback } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import Peer from 'simple-peer';
+import {
+  FiCopy, FiCheck, FiUsers, FiMic, FiMicOff,
+  FiVideoOff, FiMonitor,
+} from 'react-icons/fi';
+import Icon from '../../utils/Icon';
+import BottomBar from '../../components/BottomBar/BottomBar';
+import Chat from '../../components/Chat/Chat';
+import VideoCard from '../../components/Video/VideoCard';
+import socket from '../../constants/socket';
+import './Room.scss';
+
+interface UserAVState {
+  video: boolean;
+  audio: boolean;
+}
+interface UserVideoAudio {
+  [userName: string]: UserAVState;
+}
+
+// ── Helper: replace a video track in a peer connection directly via RTCRtpSender
+// This bypasses simple-peer's replaceTrack which has stream-mutation side effects.
+function replaceVideoTrack(peer: any, newTrack: MediaStreamTrack | null) {
+  try {
+    const pc = peer._pc as RTCPeerConnection | undefined;
+    if (!pc) return;
+    const senders = pc.getSenders();
+    const videoSender = senders.find((s) => s.track?.kind === 'video');
+    if (videoSender && newTrack) {
+      videoSender.replaceTrack(newTrack);
+    }
+  } catch (e) {
+    console.error('replaceVideoTrack error:', e);
+  }
+}
 
 const Room = () => {
-  const currentUser = sessionStorage.getItem("user");
+  const currentUser = sessionStorage.getItem('user') || 'Guest';
+  const { roomId } = useParams<{ roomId: string }>();
+  const navigate = useNavigate();
+
   const [peers, setPeers] = useState<any[]>([]);
-  const [userVideoAudio, setUserVideoAudio] = useState<any>();
-  const [videoDevices, setVideoDevices] = useState<React.SetStateAction<any[]>>(
-    []
-  );
+  const initialVideo = sessionStorage.getItem('initialVideo') !== 'false';
+  const initialAudio = sessionStorage.getItem('initialAudio') !== 'false';
+
+  const [userVideoAudio, setUserVideoAudio] = useState<UserVideoAudio>({
+    localUser: { video: initialVideo, audio: initialAudio },
+  });
+  const [videoDevices, setVideoDevices] = useState<MediaDeviceInfo[]>([]);
   const [displayChat, setDisplayChat] = useState(false);
   const [screenShare, setScreenShare] = useState(false);
   const [showVideoDevices, setShowVideoDevices] = useState(false);
-  const peersRef: React.MutableRefObject<any> = useRef([]);
-  const userVideoRef: React.MutableRefObject<any> = useRef();
-  const screenTrackRef: React.MutableRefObject<any> = useRef();
-  const userStream: React.MutableRefObject<any> = useRef();
-  let { roomId } = useParams();
+  const [copied, setCopied] = useState(false);
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [mediaError, setMediaError] = useState<string | null>(null);
 
-  // const roomId = match && match?.params && match?.params?.roomId;
-  const [mediaStream, setMediaStream] =
-    useState<SetStateAction<SetStateAction<any>>>(null);
+  const peersRef = useRef<any[]>([]);
+  const userVideoRef = useRef<HTMLVideoElement>(null);
+  const screenTrackRef = useRef<MediaStreamTrack | null>(null);
+  const userStream = useRef<MediaStream | null>(null);
 
-  // useEffect(() => {
-  //   // Get Video Devices
-  //   navigator?.mediaDevices?.enumerateDevices()?.then((devices) => {
-  //     const filtered = devices?.filter((device) => device.kind === "videoinput");
-  //     setVideoDevices(filtered);
-  //   });
-
-  //   // Set Back Button Event
-  //   window.addEventListener("popstate", goToBack);
-
-  //   // Connect Camera & Mic
-  //   // navigator.mediaDevices
-  //   //   .getUserMedia({ video: true, audio: true })
-  //   //   .then((stream) => {
-  //   //     userVideoRef.current.srcObject = stream;
-  //   //     userStream.current = stream;
-
-  //   //     socket.emit("BE-join-room", { roomId, userName: currentUser });
-  //   //     socket.on("FE-user-join", (users) => {
-  //   //       // all users
-  //   //       const peers = [];
-  //   //       users.forEach(({ userId, info }) => {
-  //   //         let { userName, video, audio } = info;
-
-  //   //         if (userName !== currentUser) {
-  //   //           const peer = createPeer(userId, socket.id, stream);
-
-  //   //           peer.userName = userName;
-  //   //           peer.peerID = userId;
-
-  //   //           peersRef.current.push({
-  //   //             peerID: userId,
-  //   //             peer,
-  //   //             userName,
-  //   //           });
-  //   //           peers.push(peer);
-
-  //   //           setUserVideoAudio((preList) => {
-  //   //             return {
-  //   //               ...preList,
-  //   //               [peer.userName]: { video, audio },
-  //   //             };
-  //   //           });
-  //   //         }
-  //   //       });
-
-  //   //       setPeers(peers);
-  //   //     });
-
-  //   //     socket.on("FE-receive-call", ({ signal, from, info }) => {
-  //   //       let { userName, video, audio } = info;
-  //   //       const peerIdx = findPeer(from);
-
-  //   //       if (!peerIdx) {
-  //   //         const peer = addPeer(signal, from, stream);
-
-  //   //         peer.userName = userName;
-
-  //   //         peersRef.current.push({
-  //   //           peerID: from,
-  //   //           peer,
-  //   //           userName: userName,
-  //   //         });
-  //   //         setPeers((users) => {
-  //   //           return [...users, peer];
-  //   //         });
-  //   //         setUserVideoAudio((preList) => {
-  //   //           return {
-  //   //             ...preList,
-  //   //             [peer.userName]: { video, audio },
-  //   //           };
-  //   //         });
-  //   //       }
-  //   //     });
-
-  //   //     socket.on("FE-call-accepted", ({ signal, answerId }) => {
-  //   //       const peerIdx = findPeer(answerId);
-  //   //       peerIdx.peer.signal(signal);
-  //   //     });
-
-  //   //     socket.on("FE-user-leave", ({ userId, userName }) => {
-  //   //       const peerIdx = findPeer(userId);
-  //   //       peerIdx.peer.destroy();
-  //   //       setPeers((users) => {
-  //   //         users = users.filter((user) => user.peerID !== peerIdx.peer.peerID);
-  //   //         return [...users];
-  //   //       });
-  //   //       peersRef.current = peersRef.current.filter(
-  //   //         ({ peerID }) => peerID !== userId
-  //   //       );
-  //   //     });
-  //   //   });
-
-  //   const getMediaStream = async () => {
-  //     try {
-  //       // Request permission to access video and audio devices
-  //       const stream: any = await navigator?.mediaDevices?.getUserMedia({
-  //         video: true,
-  //         audio: true,
-  //       });
-  //       setMediaStream(stream);
-  //       console.log("Media stream obtained:", stream);
-  //       userVideoRef.current.srcObject = stream;
-  //       userStream.current = stream;
-
-  //       socket.emit("BE-join-room", { roomId, userName: currentUser });
-  //       console.log("users",userStream.current);
-  //       socket.on("FE-user-join", (users: { userId: any; info: any }[]) => {
-  //         // all users
-  //         console.log("users111",users);
-  //         const peers: ((prevState: never[]) => never[]) | any[] = [];
-
-  //         users.forEach(({ userId, info }) => {
-  //           let { userName, video, audio } = info;
-
-  //           if (userName !== currentUser) {
-  //             const peer: any = createPeer(userId, socket.id, stream);
-
-  //             peer.userName = userName;
-  //             peer.peerID = userId;
-
-  //             peersRef.current.push({
-  //               peerID: userId,
-  //               peer,
-  //               userName,
-  //             });
-  //             peers.push(peer);
-
-  //             setUserVideoAudio((preList: any) => {
-  //               return {
-  //                 ...preList,
-  //                 [peer.userName]: { video, audio },
-  //               };
-  //             });
-  //           }
-  //         });
-
-  //         setPeers(peers);
-  //       });
-
-  //       socket.on("FE-receive-call", ({ signal, from, info }) => {
-  //         let { userName, video, audio } = info;
-  //         const peerIdx = findPeer(from);
-
-  //         if (!peerIdx) {
-  //           const peer: any = addPeer(signal, from, stream);
-
-  //           peer.userName = userName;
-
-  //           peersRef.current.push({
-  //             peerID: from,
-  //             peer,
-  //             userName: userName,
-  //           });
-  //           setPeers((users: any) => {
-  //             return [...users, peer];
-  //           });
-  //           setUserVideoAudio((preList: any) => {
-  //             return {
-  //               ...preList,
-  //               [peer.userName]: { video, audio },
-  //             };
-  //           });
-  //         }
-  //       });
-
-  //       socket.on("FE-call-accepted", ({ signal, answerId }) => {
-  //         const peerIdx = findPeer(answerId);
-  //         peerIdx.peer.signal(signal);
-  //       });
-
-  //       socket.on("FE-user-leave", ({ userId, userName }) => {
-  //         const peerIdx = findPeer(userId);
-  //         peerIdx.peer.destroy();
-  //         setPeers((users: any[]) => {
-  //           users = users.filter(
-  //             (user: { peerID: any }) => user.peerID !== peerIdx.peer.peerID
-  //           );
-  //           return [...users];
-  //         });
-  //         peersRef.current = peersRef?.current?.filter(
-  //           ({ peerID }: any) => peerID !== userId
-  //         );
-  //       });
-  //       // You can now use the 'stream' object, for example, display it in a video element
-  //     } catch (error) {
-  //       console.error("Error accessing media devices:", error);
-  //     }
-  //   };
-
-  //   getMediaStream();
-
-  //   socket.on("FE-toggle-camera", ({ userId, switchTarget }) => {
-  //     const peerIdx = findPeer(userId);
-
-  //     setUserVideoAudio((preList: any) => {
-  //       let video = preList && preList[peerIdx.userName]?.video;
-  //       let audio = preList && preList[peerIdx.userName]?.audio;
-
-  //       if (switchTarget === "video") video = !video;
-  //       else audio = !audio;
-
-  //       return {
-  //         ...preList,
-  //         [peerIdx.userName]: { video, audio },
-  //       };
-  //     });
-  //   });
-
-  //   return () => {
-  //     socket.disconnect();
-  //     if (mediaStream) {
-  //       mediaStream
-  //         ?.getTracks()
-  //         ?.forEach((track: { stop: () => any }) => track.stop());
-  //     }
-  //   };
-  //   // eslint-disable-next-line
-  // }, []);
-
+  // ── Main effect: media + socket ──────────────────────────
   useEffect(() => {
-    let isStreamReady = false;
-
-    // Get Video Devices
-    navigator?.mediaDevices?.enumerateDevices()?.then((devices) => {
-      const filtered = devices?.filter(
-        (device) => device.kind === "videoinput"
-      );
-      setVideoDevices(filtered);
+    navigator?.mediaDevices?.enumerateDevices().then((devices) => {
+      setVideoDevices(devices.filter((d) => d.kind === 'videoinput'));
     });
 
     const getMediaStream = async () => {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setMediaError('Secure context (HTTPS) is required for camera & mic access on mobile.');
+        return;
+      }
       try {
-        // Request permission to access video and audio devices
-        const stream: MediaStream = await navigator?.mediaDevices?.getUserMedia(
-          {
-            video: true,
-            audio: true,
-          }
-        );
+        let stream: MediaStream | null = null;
+        let videoAllowed = true;
+        let audioAllowed = true;
 
-        setMediaStream(stream);
-        userVideoRef.current.srcObject = stream;
+        try {
+          stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+        } catch (err) {
+          console.warn('Failed to capture both video and audio in Room, trying video only:', err);
+          try {
+            stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+            audioAllowed = false;
+          } catch (errVideo) {
+            console.warn('Failed to capture video in Room, trying audio only:', errVideo);
+            try {
+              stream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
+              videoAllowed = false;
+            } catch (errAudio) {
+              console.warn('Failed to capture audio/video in Room, using empty stream:', errAudio);
+              stream = new MediaStream();
+              videoAllowed = false;
+              audioAllowed = false;
+            }
+          }
+        }
+
         userStream.current = stream;
 
-        socket.emit("BE-join-room", { roomId, userName: currentUser });
+        const finalVideoState = videoAllowed ? initialVideo : false;
+        const finalAudioState = audioAllowed ? initialAudio : false;
 
-        socket.on("FE-user-join", (users: { userId: any; info: any }[]) => {
-          const peers: any[] = [];
+        // Apply initial mic/camera states
+        const videoTrack = stream.getVideoTracks()[0];
+        if (videoTrack) videoTrack.enabled = finalVideoState;
+        const audioTrack = stream.getAudioTracks()[0];
+        if (audioTrack) audioTrack.enabled = finalAudioState;
 
-          users.forEach(({ userId, info }) => {
-            const { userName, video, audio } = info;
+        if (userVideoRef.current && stream.getVideoTracks().length > 0) {
+          userVideoRef.current.srcObject = stream;
+        }
 
-            if (userName !== currentUser) {
-              const peerIdx = findPeer(userId);
+        setUserVideoAudio((prev) => ({
+          ...prev,
+          localUser: { video: finalVideoState, audio: finalAudioState },
+        }));
 
-              if (!peerIdx) {
-                const peer: any = createPeer(userId, socket.id, stream);
-                peer.userName = userName;
-                peer.peerID = userId;
-
-                peersRef.current.push({
-                  peerID: userId,
-                  peer,
-                  userName,
-                });
-                peers.push(peer);
-
-                setUserVideoAudio((preList: any) => ({
-                  ...preList,
-                  [peer.userName]: { video, audio },
-                }));
-              } else {
-                peers.push(peerIdx.peer);
-              }
-            }
-          });
-
-          setPeers(peers);
+        socket.emit('BE-join-room', {
+          roomId,
+          userName: currentUser,
+          video: finalVideoState,
+          audio: finalAudioState,
         });
 
-        socket.on("FE-receive-call", ({ signal, from, info }) => {
-          const { userName, video, audio } = info;
-          const peerIdx = findPeer(from);
+        // ── Users already in room call us ──
+        socket.on('FE-user-join', (users: { userId: string; info: any }[]) => {
+          const newPeers: any[] = [];
+          users.forEach(({ userId, info }) => {
+            if (!info || info.userName === currentUser) return;
+            const existing = findPeer(userId);
+            if (!existing) {
+              const peer: any = createPeer(userId, socket.id as string, stream);
+              peer.userName = info.userName;
+              peer.peerID = userId;
+              peersRef.current.push({ peerID: userId, peer, userName: info.userName });
+              newPeers.push(peer);
+              // Initialise this user's AV state from server's authoritative data
+              setUserVideoAudio((prev) => ({
+                ...prev,
+                [info.userName]: {
+                  video: typeof info.video === 'boolean' ? info.video : true,
+                  audio: typeof info.audio === 'boolean' ? info.audio : true,
+                },
+              }));
+            } else {
+              newPeers.push(existing.peer);
+            }
+          });
+          setPeers(newPeers);
+        });
 
-          if (!peerIdx) {
+        // ── New user calling us ──
+        socket.on('FE-receive-call', ({ signal, from, info }: any) => {
+          if (!info) return;
+          const existing = findPeer(from);
+          if (!existing) {
             const peer: any = addPeer(signal, from, stream);
-            peer.userName = userName;
-
-            peersRef.current.push({
-              peerID: from,
-              peer,
-              userName,
-            });
-            setPeers((users: any) => [...users, peer]);
-            setUserVideoAudio((preList: any) => ({
-              ...preList,
-              [peer.userName]: { video, audio },
+            peer.userName = info.userName;
+            peersRef.current.push({ peerID: from, peer, userName: info.userName });
+            setPeers((prev) => [...prev, peer]);
+            setUserVideoAudio((prev) => ({
+              ...prev,
+              [info.userName]: {
+                video: typeof info.video === 'boolean' ? info.video : true,
+                audio: typeof info.audio === 'boolean' ? info.audio : true,
+              },
             }));
           }
         });
 
-        socket.on("FE-call-accepted", ({ signal, answerId }) => {
-          const peerIdx = findPeer(answerId);
-          if (peerIdx && peerIdx.peer) {
-            try {
-              peerIdx.peer.signal(signal);
-            } catch (err) {
-              console.error("Error signaling in FE-call-accepted:", err);
-            }
+        // ── Our offer accepted ──
+        socket.on('FE-call-accepted', ({ signal, answerId }: any) => {
+          const peerObj = findPeer(answerId);
+          if (peerObj?.peer) {
+            try { peerObj.peer.signal(signal); }
+            catch (e) { console.error('FE-call-accepted signal error:', e); }
           }
         });
 
-        socket.on("FE-user-leave", ({ userId, userName }) => {
-          const peerIdx = findPeer(userId);
-          if (peerIdx && peerIdx.peer) {
-            try {
-              peerIdx.peer.destroy();
-            } catch (err) {
-              console.error("Error destroying peer on leave:", err);
-            }
-          }
-          setPeers((users: any[]) =>
-            users.filter((user) => user.peerID !== (peerIdx?.peer?.peerID || userId))
-          );
-          peersRef.current = peersRef.current.filter(
-            ({ peerID }: any) => peerID !== userId
-          );
+        // ── User left ──
+        socket.on('FE-user-leave', ({ userId }: any) => {
+          const peerObj = findPeer(userId);
+          if (peerObj?.peer) { try { peerObj.peer.destroy(); } catch (e) { /* */ } }
+          peersRef.current = peersRef.current.filter((p) => p.peerID !== userId);
+          setPeers((prev) => prev.filter((p) => p.peerID !== userId));
         });
 
-        socket.on("FE-toggle-camera", ({ userId, switchTarget }) => {
-          const peerIdx = findPeer(userId);
-          if (!peerIdx) return;
-
-          setUserVideoAudio((preList: any) => {
-            let video = preList && preList[peerIdx.userName]?.video;
-            let audio = preList && preList[peerIdx.userName]?.audio;
-
-            if (switchTarget === "video") video = !video;
-            else audio = !audio;
-
-            return {
-              ...preList,
-              [peerIdx.userName]: { video, audio },
-            };
-          });
+        /**
+         * ── Remote user toggled camera/mic ──
+         * Server now sends the ACTUAL resulting video & audio booleans,
+         * so we set state directly instead of toggling (eliminates desync).
+         */
+        socket.on('FE-toggle-camera', ({ userId, video, audio }: any) => {
+          const peerObj = findPeer(userId);
+          if (!peerObj) return;
+          setUserVideoAudio((prev) => ({
+            ...prev,
+            [peerObj.userName]: {
+              video: typeof video === 'boolean' ? video : prev[peerObj.userName]?.video ?? true,
+              audio: typeof audio === 'boolean' ? audio : prev[peerObj.userName]?.audio ?? true,
+            },
+          }));
         });
 
-        // Mark that the stream is ready
-        isStreamReady = true;
       } catch (error) {
-        console.error("Error accessing media devices:", error);
+        console.error('Error accessing media devices:', error);
       }
     };
 
     getMediaStream();
 
     return () => {
-      if (isStreamReady) {
-        console.log(
-          "Cleaning up: disconnecting socket and stopping media tracks."
-        );
-        socket.disconnect();
-        if (mediaStream) {
-          mediaStream
-            .getTracks()
-            .forEach((track: { stop: () => any }) => track.stop());
-        }
-      } else {
-        console.log("Cleanup skipped as media stream was not ready yet.");
-      }
+      socket.off('FE-user-join');
+      socket.off('FE-receive-call');
+      socket.off('FE-call-accepted');
+      socket.off('FE-user-leave');
+      socket.off('FE-toggle-camera');
+      peersRef.current.forEach(({ peer }) => { try { peer.destroy(); } catch (e) {} });
+      peersRef.current = [];
+      userStream.current?.getTracks().forEach((t) => t.stop());
     };
-    // eslint-disable-next-line
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Separate effect to handle media stream cleanup
-  useEffect(() => {
-    return () => {
-      if (mediaStream) {
-        mediaStream
-          .getTracks()
-          .forEach((track: { stop: () => any }) => track.stop());
-      }
-    };
-  }, [mediaStream]);
-
-  function createPeer(userId: any, caller: any, stream: MediaStream) {
-    const peer = new Peer({
-      initiator: true,
-      trickle: false,
-      stream,
+  // ── WebRTC helpers ──────────────────────────────────────
+  function createPeer(userId: string, caller: string, stream: MediaStream) {
+    const peer = new Peer({ initiator: true, trickle: false, stream });
+    peer.on('signal', (signal: any) => {
+      socket.emit('BE-call-user', { userToCall: userId, from: caller, signal });
     });
-
-    peer.on("signal", (signal: any) => {
-      socket.emit("BE-call-user", {
-        userToCall: userId,
-        from: caller,
-        signal,
-      });
-    });
-
-    peer.on("error", (err: any) => {
-      console.error("Peer error in createPeer:", err);
-    });
-
-    peer.on("disconnect", () => {
-      peer.destroy();
-    });
-
+    peer.on('error', (err: any) => console.error('Peer error (create):', err));
+    peer.on('disconnect', () => { try { peer.destroy(); } catch (e) {} });
     return peer;
   }
 
-  function addPeer(incomingSignal: any, callerId: any, stream: MediaStream) {
-    const peer = new Peer({
-      initiator: false,
-      trickle: false,
-      stream,
+  function addPeer(incomingSignal: any, callerId: string, stream: MediaStream) {
+    const peer = new Peer({ initiator: false, trickle: false, stream });
+    peer.on('signal', (signal: any) => {
+      socket.emit('BE-accept-call', { signal, to: callerId });
+    });
+    peer.on('error', (err: any) => console.error('Peer error (add):', err));
+    peer.on('disconnect', () => { try { peer.destroy(); } catch (e) {} });
+    try { peer.signal(incomingSignal); } catch (e) { console.error('Incoming signal error:', e); }
+    return peer;
+  }
+
+  function findPeer(id: string) {
+    return peersRef.current.find((p) => p.peerID === id);
+  }
+
+  // ── Stop screen sharing (used from button and track-ended event) ──
+  const stopScreenSharing = useCallback(() => {
+    const originalVideoTrack = userStream.current?.getVideoTracks()[0];
+
+    // Restore original webcam track in all peer connections
+    peersRef.current.forEach(({ peer }) => {
+      if (!peer || peer.destroyed) return;
+      if (originalVideoTrack) replaceVideoTrack(peer, originalVideoTrack);
     });
 
-    peer.on("signal", (signal: any) => {
-      socket.emit("BE-accept-call", { signal, to: callerId });
+    // Restore local preview
+    if (userVideoRef.current && userStream.current) {
+      userVideoRef.current.srcObject = userStream.current;
+    }
+
+    screenTrackRef.current?.stop();
+    screenTrackRef.current = null;
+    setScreenShare(false);
+  }, []);
+
+  // ── Controls ─────────────────────────────────────────────
+  const clickChat = useCallback((e: React.MouseEvent) => {
+    e.stopPropagation();
+    setDisplayChat((prev) => !prev);
+    setUnreadCount(0);
+  }, []);
+
+  const onNewMessage = useCallback(() => setUnreadCount((n) => n + 1), []);
+
+  const goToBack = useCallback((e?: React.MouseEvent) => {
+    e?.preventDefault();
+    socket.emit('BE-leave-room', { roomId, leaver: currentUser });
+    sessionStorage.removeItem('user');
+    peersRef.current.forEach(({ peer }) => { try { peer.destroy(); } catch (e) {} });
+    userStream.current?.getTracks().forEach((t) => t.stop());
+    navigate('/');
+  }, [roomId, currentUser, navigate]);
+
+  const toggleCameraAudio = useCallback((e: React.MouseEvent<HTMLElement>) => {
+    const target = (e.currentTarget as HTMLElement).getAttribute('data-switch') as 'video' | 'audio';
+    if (!target) return;
+
+    setUserVideoAudio((prev) => {
+      const local = prev['localUser'] ?? { video: true, audio: true };
+      let { video, audio } = local;
+
+      if (target === 'video') {
+        video = !video;
+        const track = userStream.current?.getVideoTracks()[0];
+        if (track) track.enabled = video;
+      } else {
+        audio = !audio;
+        const track = userStream.current?.getAudioTracks()[0];
+        if (track) track.enabled = audio;
+      }
+
+      return { ...prev, localUser: { video, audio } };
     });
 
-    peer.on("error", (err: any) => {
-      console.error("Peer error in addPeer:", err);
-    });
+    socket.emit('BE-toggle-camera-audio', { roomId, switchTarget: target });
+  }, [roomId]);
 
-    peer.on("disconnect", () => {
-      peer.destroy();
-    });
+  /**
+   * Screen Sharing — uses RTCRtpSender.replaceTrack() directly on the peer connection.
+   * Bypasses simple-peer's replaceTrack() which mutates the stream and causes issues.
+   */
+  const clickScreenSharing = useCallback(async () => {
+    if (screenShare) {
+      stopScreenSharing();
+      return;
+    }
+
+    if (!navigator.mediaDevices || !(navigator.mediaDevices as any).getDisplayMedia) {
+      alert('Screen sharing is not supported on this browser or mobile device. Please try using a desktop browser (Chrome/Safari/Firefox).');
+      return;
+    }
 
     try {
-      peer.signal(incomingSignal);
-    } catch (err) {
-      console.error("Error signaling incoming connection:", err);
+      const screenStream = await (navigator.mediaDevices as any).getDisplayMedia({
+        video: { cursor: 'always' },
+        audio: false,
+      });
+      const screenTrack: MediaStreamTrack = screenStream.getVideoTracks()[0];
+      screenTrackRef.current = screenTrack;
+
+      // Replace video in all active peer connections
+      peersRef.current.forEach(({ peer }) => {
+        if (!peer || peer.destroyed) return;
+        replaceVideoTrack(peer, screenTrack);
+      });
+
+      // Show screen in local preview
+      if (userVideoRef.current) userVideoRef.current.srcObject = screenStream;
+      setScreenShare(true);
+
+      // Browser's built-in "Stop sharing" button triggers the ended event
+      screenTrack.addEventListener('ended', () => stopScreenSharing());
+    } catch (e) {
+      console.warn('Screen share cancelled or failed:', e);
     }
+  }, [screenShare, stopScreenSharing]);
 
-    return peer;
-  }
-
-  function findPeer(id: any) {
-    return peersRef.current.find((p: { peerID: any }) => p.peerID === id);
-  }
-
-  function createUserVideo(
-    peer: any,
-    index: React.Key | null | undefined,
-    arr: string | any[]
-  ) {
-    return (
-      <div
-        className={`video-box width-peer${
-          peers?.length > 8 ? "" : peers?.length
-        }`}
-        onClick={expandScreen}
-        key={index}
-      >
-        {userVideoAudio ? (
-          <>
-            {userVideoAudio[peer?.userName]?.audio ? (
-              <div className="fas fa-microphone fa-icon mic-icon"></div>
-            ) : (
-              <div className="fas fa-microphone-slash fa-icon mic-icon"></div>
-            )}
-          </>
-        ) : (
-          userVideoAudio &&
-          userVideoAudio[peer?.userName]?.audio && (
-            <div className="fas fa-microphone fa-icon mic-icon"></div>
-          )
-        )}
-        {writeUserName(peer?.userName)}
-        <i className="fas fa-expand fa-icon zoom-icon" />
-        <VideoCard key={index} peer={peer} number={arr?.length} />
-      </div>
-    );
-  }
-
-  function writeUserName(userName: any) {
-    if (userVideoAudio !== undefined) {
-      if (userVideoAudio && userVideoAudio?.hasOwnProperty(userName)) {
-        if (!userVideoAudio[userName]?.video) {
-          return (
-            <div key={userName} className="user-name">
-              {userName}
-            </div>
-          );
-        }
-      }
-    }
-  }
-
-  // Open Chat
-  const clickChat = (e: { stopPropagation: () => void }) => {
-    e.stopPropagation();
-    setDisplayChat(!displayChat);
-  };
-
-  // BackButton
-  const goToBack = (e: { preventDefault: () => void }) => {
-    e.preventDefault();
-    socket.emit("BE-leave-room", { roomId, leaver: currentUser });
-    sessionStorage.removeItem("user");
-    window.location.href = "/";
-  };
-
-  const toggleCameraAudio = (e: {
-    target: { getAttribute: (arg0: string) => any };
-  }) => {
-    const target = e.target.getAttribute("data-switch");
-
-    setUserVideoAudio((preList: any) => {
-      let videoSwitch = preList && preList["localUser"]?.video;
-      let audioSwitch = preList && preList["localUser"]?.audio;
-
-      videoSwitch = videoSwitch === undefined ? true : videoSwitch;
-      audioSwitch = audioSwitch === undefined ? true : audioSwitch;
-
-      if (target === "video") {
-        const userVideoTrack =
-          userVideoRef?.current?.srcObject?.getVideoTracks()[0];
-        videoSwitch = !videoSwitch;
-        userVideoTrack.enabled = videoSwitch;
-      } else {
-        const userAudioTrack =
-          userVideoRef?.current?.srcObject?.getAudioTracks()[0];
-        audioSwitch = !audioSwitch;
-
-        if (userAudioTrack) {
-          userAudioTrack.enabled = audioSwitch;
-        } else {
-          userStream.current.getAudioTracks()[0].enabled = audioSwitch;
-        }
-      }
-
-      return {
-        ...preList,
-        localUser: { video: videoSwitch, audio: audioSwitch },
-      };
-    });
-
-    socket.emit("BE-toggle-camera-audio", { roomId, switchTarget: target });
-  };
-
-  const clickScreenSharing = () => {
-    if (!screenShare) {
-      navigator?.mediaDevices
-        // ?.getDisplayMedia({ cursor: true })
-        ?.getDisplayMedia()
-        ?.then((stream) => {
-          const screenTrack = stream?.getTracks()[0];
-
-          peersRef?.current?.forEach(({ peer }: any) => {
-            if (peer && !peer.destroyed) {
-              try {
-                // replaceTrack (oldTrack, newTrack, oldStream);
-                peer.replaceTrack(
-                  peer.streams[0]
-                    ?.getTracks()
-                    ?.find((track: { kind: string }) => track?.kind === "video"),
-                  screenTrack,
-                  userStream?.current
-                );
-              } catch (err) {
-                console.error("Error replacing track for screen sharing:", err);
-              }
-            }
-          });
-
-          // Listen click end
-          screenTrack.onended = () => {
-            peersRef?.current?.forEach(({ peer }: any) => {
-              if (peer && !peer.destroyed) {
-                try {
-                  peer.replaceTrack(
-                    screenTrack,
-                    peer.streams[0]
-                      ?.getTracks()
-                      ?.find((track: { kind: string }) => track.kind === "video"),
-                    userStream.current
-                  );
-                } catch (err) {
-                  console.error("Error resetting track after screen sharing:", err);
-                }
-              }
-            });
-            userVideoRef.current.srcObject = userStream.current;
-            setScreenShare(false);
-          };
-
-          userVideoRef.current.srcObject = stream;
-          screenTrackRef.current = screenTrack;
-          setScreenShare(true);
-        });
-    } else {
-      screenTrackRef?.current?.onended();
-    }
-  };
-
-  const expandScreen = (e: { target: any }) => {
-    const elem = e.target;
-
-    if (elem.requestFullscreen) {
-      elem.requestFullscreen();
-    } else if (elem.mozRequestFullScreen) {
-      /* Firefox */
-      elem.mozRequestFullScreen();
-    } else if (elem.webkitRequestFullscreen) {
-      /* Chrome, Safari & Opera */
-      elem.webkitRequestFullscreen();
-    } else if (elem.msRequestFullscreen) {
-      /* IE/Edge */
-      elem.msRequestFullscreen();
-    }
-  };
+  const expandScreen = useCallback((e: React.MouseEvent<HTMLVideoElement>) => {
+    const video = e.currentTarget;
+    if (video.requestFullscreen) video.requestFullscreen();
+    else if ((video as any).webkitRequestFullscreen) (video as any).webkitRequestFullscreen();
+  }, []);
 
   const clickBackground = () => {
-    if (!showVideoDevices) return;
-
-    setShowVideoDevices(false);
+    if (showVideoDevices) setShowVideoDevices(false);
   };
 
-  const clickCameraDevice = (event: {
-    target: { dataset: { value: any } };
-  }) => {
-    if (
-      event &&
-      event.target &&
-      event.target.dataset &&
-      event.target.dataset.value
-    ) {
-      const deviceId = event.target.dataset.value;
-      const enabledAudio =
-        userVideoRef.current.srcObject.getAudioTracks()[0].enabled;
+  const clickCameraDevice = useCallback((event: React.MouseEvent) => {
+    const deviceId = (event.target as HTMLElement).dataset.value;
+    if (!deviceId) return;
+    const enabledAudio = userStream.current?.getAudioTracks()[0]?.enabled ?? true;
 
-      navigator.mediaDevices
-        .getUserMedia({ video: { deviceId }, audio: enabledAudio })
-        .then((stream) => {
-          const newStreamTrack = stream
-            .getTracks()
-            .find((track) => track.kind === "video");
-          const oldStreamTrack = userStream.current
-            .getTracks()
-            .find((track: { kind: string }) => track.kind === "video");
+    navigator.mediaDevices.getUserMedia({ video: { deviceId }, audio: enabledAudio }).then((newStream) => {
+      const newVideoTrack = newStream.getVideoTracks()[0];
+      const oldVideoTrack = userStream.current?.getVideoTracks()[0];
 
-          userStream.current.removeTrack(oldStreamTrack);
-          userStream.current.addTrack(newStreamTrack);
+      // Update the userStream ref
+      if (oldVideoTrack && userStream.current) {
+        userStream.current.removeTrack(oldVideoTrack);
+        oldVideoTrack.stop();
+      }
+      if (userStream.current) userStream.current.addTrack(newVideoTrack);
 
-          peersRef.current.forEach(({ peer }: any) => {
-            if (peer && !peer.destroyed) {
-              try {
-                // replaceTrack (oldTrack, newTrack, oldStream);
-                peer.replaceTrack(
-                  oldStreamTrack,
-                  newStreamTrack,
-                  userStream.current
-                );
-              } catch (err) {
-                console.error("Error replacing track for camera change:", err);
-              }
-            }
-          });
-        });
+      // Replace in all peer connections
+      peersRef.current.forEach(({ peer }) => {
+        if (!peer || peer.destroyed) return;
+        replaceVideoTrack(peer, newVideoTrack);
+      });
+
+      // Update local preview
+      if (userVideoRef.current && userStream.current) {
+        userVideoRef.current.srcObject = userStream.current;
+      }
+    }).catch((e) => console.error('Camera switch error:', e));
+  }, []);
+
+  const copyRoomId = () => {
+    if (roomId) {
+      navigator.clipboard.writeText(roomId);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
     }
   };
 
+  // ── Render ────────────────────────────────────────────────
+  const totalParticipants = peers.length + 1;
+  const peerSizeClass = `width-peer${peers.length > 8 ? '' : peers.length}`;
+
+  // Local user AV state (default: camera on, mic on)
+  const localCameraOn = userVideoAudio['localUser']?.video !== false;
+  const localMicOn = userVideoAudio['localUser']?.audio !== false;
+
   return (
-    <div onClick={clickBackground} className="room-container">
-      <div className="video-bar-container">
-        <div className="video-container">
-          {/* Current User Video */}
-          <div
-            className={`video-box width-peer${
-              peers?.length > 8 ? "" : peers?.length
-            }`}
-          >
-            {/* <div className="fas fa-microphone fa-icon mic-icon" /> */}
-            {userVideoAudio ? (
-              <>
-                {userVideoAudio["localUser"]?.audio ? (
-                  <div className="fas fa-microphone fa-icon mic-icon"></div>
-                ) : userVideoAudio &&
-                  userVideoAudio["localUser"]?.audio !== undefined ? (
-                  <div className="fas fa-microphone-slash fa-icon mic-icon"></div>
-                ) : (
-                  <div className="fas fa-microphone fa-icon mic-icon"></div>
-                )}
-              </>
-            ) : (
-              userVideoAudio &&
-              userVideoAudio["localUser"]?.audio !== undefined && (
-                <div className="fas fa-microphone fa-icon mic-icon"></div>
-              )
-            )}
-            {userVideoAudio !== undefined && (
-              <>
-                {userVideoAudio && userVideoAudio["localUser"]?.video
-                  ? null
-                  : userVideoAudio["localUser"]?.video !== undefined && (
-                      <div className="user-name">{currentUser}</div>
-                    )}
-              </>
-            )}
-            <i className="fas fa-expand fa-icon zoom-icon" />
-            <video
-              onClick={expandScreen}
-              ref={userVideoRef}
-              muted
-              autoPlay
-              playsInline
-            />
+    <div className="room-page" onClick={clickBackground}>
+      {mediaError && (
+        <div className="media-error-overlay">
+          <div className="media-error-card">
+            <span className="error-icon">⚠️</span>
+            <h3>Access Blocked</h3>
+            <p>{mediaError}</p>
+            <p className="error-tip">Tip: Mobile browsers restrict camera/mic access to secure origins. Try deploying or running with local HTTPS tunnels (like ngrok).</p>
+            <button className="error-btn" onClick={() => goToBack()}>Go Back</button>
           </div>
-          {/* Joined User Vidoe */}
-          {peers &&
-            peers?.map(
-              (
-                peer: any,
-                index: React.Key | null | undefined,
-                arr: string | any[]
-              ) => createUserVideo(peer, index, arr)
-            )}
         </div>
-        <BottomBar
-          clickScreenSharing={clickScreenSharing}
-          clickChat={clickChat}
-          clickCameraDevice={clickCameraDevice}
-          goToBack={goToBack}
-          toggleCameraAudio={toggleCameraAudio}
-          userVideoAudio={userVideoAudio && userVideoAudio["localUser"]}
-          screenShare={screenShare}
-          videoDevices={videoDevices}
-          showVideoDevices={showVideoDevices}
-          setShowVideoDevices={setShowVideoDevices}
+      )}
+      {/* ── Header ── */}
+      <div className="room-header">
+        <div className="header-left">
+          <div className="meet-logo-sm"><span>MeetUp</span></div>
+        </div>
+        <div className="header-center">
+          <div className="room-id-badge">
+            <span>{roomId}</span>
+            <button className="copy-id-btn" onClick={copyRoomId} title="Copy meeting ID">
+              <Icon icon={copied ? FiCheck : FiCopy} size={13} color={copied ? '#34a853' : undefined} />
+            </button>
+          </div>
+        </div>
+        <div className="header-right">
+          <div className="participant-count">
+            <Icon icon={FiUsers} size={14} />
+            <span>{totalParticipants}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* ── Body ── */}
+      <div className="room-body">
+        <div className="video-area">
+          <div className="video-grid">
+
+            {/* ── Local User Tile ── */}
+            <div className={`video-tile ${peerSizeClass}`}>
+              {/* Video element — always mounted, track.enabled controls the feed */}
+              <video
+                ref={userVideoRef}
+                muted
+                autoPlay
+                playsInline
+                onClick={expandScreen}
+                className={`tile-video${!localCameraOn ? ' tile-video--hidden' : ''}${screenShare ? ' tile-video--no-mirror' : ''}`}
+              />
+
+              {/* Camera OFF overlay */}
+              {!localCameraOn && (
+                <div className="tile-cam-off">
+                  <div className="tile-avatar-ring">
+                    <span>{currentUser[0]?.toUpperCase()}</span>
+                  </div>
+                  <div className="cam-off-label">
+                    <Icon icon={FiVideoOff} size={14} />
+                    <span>Camera off</span>
+                  </div>
+                </div>
+              )}
+
+              {/* Screen sharing badge on local tile */}
+              {screenShare && (
+                <div className="presenting-badge">
+                  <Icon icon={FiMonitor} size={13} />
+                  <span>You are presenting</span>
+                </div>
+              )}
+
+              {/* Tile footer — always visible */}
+              <div className="tile-footer">
+                <div className="tile-mic-status">
+                  <span className={`mic-dot ${!localMicOn ? 'mic-dot--muted' : ''}`}>
+                    <Icon icon={localMicOn ? FiMic : FiMicOff} size={13} />
+                  </span>
+                </div>
+                <div className="tile-name">{currentUser} <span className="you-badge">You</span></div>
+                <div className="tile-cam-indicator">
+                  {!localCameraOn && <Icon icon={FiVideoOff} size={12} color="#ea4335" />}
+                </div>
+              </div>
+            </div>
+
+            {/* ── Remote Peer Tiles ── */}
+            {peers.map((peer: any, idx: number) => {
+              // Use !== false so unknown state defaults to "on" (never hides video accidentally)
+              const peerCameraOn = userVideoAudio[peer.userName]?.video !== false;
+              const peerMicOn = userVideoAudio[peer.userName]?.audio !== false;
+
+              return (
+                <div key={idx} className={`video-tile ${peerSizeClass}`}>
+                  <VideoCard peer={peer} number={peers.length} />
+
+                  {/* Camera OFF overlay for remote peer */}
+                  {!peerCameraOn && (
+                    <div className="tile-cam-off">
+                      <div className="tile-avatar-ring">
+                        <span>{peer.userName?.[0]?.toUpperCase() ?? '?'}</span>
+                      </div>
+                      <div className="cam-off-label">
+                        <Icon icon={FiVideoOff} size={14} />
+                        <span>Camera off</span>
+                      </div>
+                    </div>
+                  )}
+
+                  {/* Tile footer — always visible */}
+                  <div className="tile-footer">
+                    <div className="tile-mic-status">
+                      <span className={`mic-dot ${!peerMicOn ? 'mic-dot--muted' : ''}`}>
+                        <Icon icon={peerMicOn ? FiMic : FiMicOff} size={13} />
+                      </span>
+                    </div>
+                    <div className="tile-name">{peer.userName || 'Participant'}</div>
+                    <div className="tile-cam-indicator">
+                      {!peerCameraOn && <Icon icon={FiVideoOff} size={12} color="#ea4335" />}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* ── Bottom Bar ── */}
+          <BottomBar
+            clickScreenSharing={clickScreenSharing}
+            clickChat={clickChat}
+            clickCameraDevice={clickCameraDevice}
+            goToBack={goToBack}
+            toggleCameraAudio={toggleCameraAudio}
+            userVideoAudio={userVideoAudio['localUser']}
+            screenShare={screenShare}
+            videoDevices={videoDevices}
+            showVideoDevices={showVideoDevices}
+            setShowVideoDevices={setShowVideoDevices}
+            unreadCount={!displayChat ? unreadCount : 0}
+          />
+        </div>
+
+        {/* ── Chat Panel ── */}
+        <Chat
+          display={displayChat}
+          roomId={roomId}
+          currentUser={currentUser}
+          onNewMessage={!displayChat ? onNewMessage : undefined}
+          onClose={clickChat}
         />
       </div>
-      <Chat display={displayChat} roomId={roomId} />
     </div>
   );
 };

@@ -1,17 +1,74 @@
-@import url('https://fonts.googleapis.com/css2?family=Open+Sans:wght@400;700&display=swap');
-@import url('https://use.fontawesome.com/releases/v5.14.0/css/all.css');
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Google+Sans:wght@400;500;700&display=swap');
+
+/* ─── Design Tokens ─────────────────────────────────── */
+:root {
+  --bg-primary: #111827;
+  --bg-secondary: #1f2937;
+  --bg-tertiary: #374151;
+  --bg-card: rgba(31, 41, 55, 0.85);
+  --bg-glass: rgba(255, 255, 255, 0.05);
+  --bg-glass-hover: rgba(255, 255, 255, 0.1);
+
+  --accent-primary: #1a73e8;
+  --accent-primary-hover: #1557b0;
+  --accent-green: #34a853;
+  --accent-red: #ea4335;
+  --accent-red-hover: #c5221f;
+  --accent-yellow: #fbbc04;
+
+  --text-primary: #f9fafb;
+  --text-secondary: #9ca3af;
+  --text-muted: #6b7280;
+
+  --border-subtle: rgba(255, 255, 255, 0.08);
+  --border-glass: rgba(255, 255, 255, 0.15);
+
+  --shadow-sm: 0 1px 3px rgba(0, 0, 0, 0.4);
+  --shadow-md: 0 4px 20px rgba(0, 0, 0, 0.5);
+  --shadow-lg: 0 10px 40px rgba(0, 0, 0, 0.6);
+  --shadow-glow: 0 0 20px rgba(26, 115, 232, 0.3);
+
+  --radius-sm: 8px;
+  --radius-md: 16px;
+  --radius-lg: 24px;
+  --radius-xl: 32px;
+  --radius-full: 9999px;
+
+  --transition-fast: 0.15s ease;
+  --transition-normal: 0.25s ease;
+  --transition-slow: 0.4s ease;
+
+  --font-family: 'Inter', 'Google Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+
+  --bottom-bar-height: 72px;
+}
+
+/* ─── Reset & Base ───────────────────────────────────── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
 
 html,
 body {
   height: 100%;
   width: 100%;
-  margin: 0;
-  padding: 0;
-  left: 0;
-  top: 0;
-  font-size: 100%;
-  font-family: 'Open Sans', sans-serif;
+  font-family: var(--font-family);
+  font-size: 16px;
+  background-color: var(--bg-primary);
+  color: var(--text-primary);
   overflow: hidden;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+#root {
+  height: 100%;
+  width: 100%;
 }
 
 input,
@@ -22,62 +79,111 @@ p {
   border: 0;
 }
 
+/* ─── Scrollbar ──────────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 6px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--bg-tertiary);
+  border-radius: var(--radius-full);
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--text-muted);
+}
+
+/* ─── Video Controls Hide ────────────────────────────── */
 video::-webkit-media-controls {
   display: none !important;
 }
 
-@media screen and (max-height: 630px) {
-
-  html,
-  body {
-    font-size: 80%;
-  }
-}
-
+/* ─── Utility ────────────────────────────────────────── */
 .hidden {
   display: none !important;
 }
 
 .width0 {
-  width: 0% !important;
+  width: 0 !important;
+  overflow: hidden !important;
 }
 
+/* ─── Video Grid Widths (peer count based) ───────────── */
 .width-peer0 {
-  width: 45% !important;
+  width: calc(50% - 8px) !important;
+  height: 45vh;
 }
-
 .width-peer1 {
-  width: 45% !important;
+  width: calc(50% - 8px) !important;
+  height: 45vh;
 }
-
 .width-peer2 {
-  width: 30% !important;
+  width: calc(33.333% - 8px) !important;
+  height: 40vh;
 }
-
 .width-peer3 {
-  width: 28% !important;
+  width: calc(33.333% - 8px) !important;
+  height: 38vh;
 }
-
 .width-peer4 {
-  width: 28% !important;
+  width: calc(25% - 8px) !important;
+  height: 35vh;
 }
-
 .width-peer5 {
-  width: 28% !important;
+  width: calc(25% - 8px) !important;
+  height: 32vh;
 }
-
 .width-peer6 {
-  width: 25% !important;
+  width: calc(25% - 8px) !important;
+  height: 30vh;
 }
-
 .width-peer7 {
-  width: 25% !important;
+  width: calc(25% - 8px) !important;
+  height: 28vh;
 }
-
 .width-peer8 {
-  width: 25% !important;
+  width: calc(25% - 8px) !important;
+  height: 26vh;
+}
+.width-peer {
+  width: calc(20% - 8px) !important;
+  height: 24vh;
 }
 
-.width-peer {
-  width: 20% !important;
+/* ─── Responsive video grid ──────────────────────────── */
+@media screen and (max-width: 768px) {
+  /* Tablet layout (2 columns default for multi-user, full size for single) */
+  .width-peer0 {
+    width: 100% !important;
+    height: calc(100vh - 150px) !important;
+  }
+  .width-peer1, .width-peer2, .width-peer3 {
+    width: calc(50% - 6px) !important;
+    height: calc(50vh - 80px) !important;
+  }
+  .width-peer4, .width-peer5, .width-peer6, .width-peer7, .width-peer8, .width-peer {
+    width: calc(33.33% - 6px) !important;
+    height: calc(33.33vh - 60px) !important;
+  }
+}
+
+@media screen and (max-width: 560px) {
+  /* Mobile layout: stack single/double users vertically; grid for 3+ */
+  .width-peer0 {
+    width: 100% !important;
+    height: calc(100vh - 144px) !important;
+  }
+  .width-peer1 {
+    width: 100% !important;
+    height: calc(50vh - 76px) !important;
+  }
+  .width-peer2, .width-peer3 {
+    width: calc(50% - 6px) !important;
+    height: calc(50vh - 76px) !important;
+  }
+  .width-peer4, .width-peer5, .width-peer6, .width-peer7, .width-peer8, .width-peer {
+    width: calc(50% - 6px) !important;
+    height: calc(33.33vh - 58px) !important;
+  }
 }
