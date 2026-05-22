@@ -20,6 +20,11 @@
   border-bottom: 1px solid rgba(255, 255, 255, 0.06);
   flex-shrink: 0;
   z-index: 10;
+
+  @media (max-width: 600px) {
+    height: 44px;
+    padding: 0 10px;
+  }
 }
 
 .meet-logo-sm span {
@@ -40,6 +45,19 @@
   color: var(--text-secondary);
 
   span { font-family: monospace; letter-spacing: 0.5px; }
+
+  @media (max-width: 600px) {
+    padding: 3px 8px;
+    font-size: 11px;
+    gap: 4px;
+
+    span {
+      max-width: 80px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+  }
 }
 
 .copy-id-btn {
@@ -95,9 +113,14 @@
   padding: 12px 12px calc(var(--bottom-bar-height) + 20px);
   overflow: hidden;
 
+  @media (max-width: 768px) {
+    padding: 8px 8px calc(var(--bottom-bar-height) + 12px);
+    gap: 6px;
+  }
+
   @media (max-width: 480px) {
-    padding: 8px 8px calc(var(--bottom-bar-height) + 16px);
-    gap: 5px;
+    padding: 4px 4px calc(var(--bottom-bar-height) + 8px);
+    gap: 4px;
   }
 }
 
@@ -112,6 +135,10 @@
 
   &:hover {
     box-shadow: 0 0 0 2px rgba(26, 115, 232, 0.6);
+  }
+
+  @media (max-width: 480px) {
+    border-radius: 8px;
   }
 }
 

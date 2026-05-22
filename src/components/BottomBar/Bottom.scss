@@ -7,12 +7,17 @@
   width: calc(100% - 48px);
   max-width: 680px;
   z-index: 20;
-  pointer-events: none; // Let clicks pass through the wrapper
+  pointer-events: none;
+
+  @media (max-width: 768px) {
+    width: calc(100% - 24px);
+    bottom: 12px;
+  }
 
   @media (max-width: 480px) {
-    width: calc(100% - 16px);
-    bottom: 10px;
-    pointer-events: auto; /* Enable touch events natively on mobile */
+    width: calc(100% - 12px);
+    bottom: 8px;
+    pointer-events: auto;
   }
 }
 
@@ -28,10 +33,16 @@
   padding: 10px 20px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.04);
   pointer-events: all;
+  touch-action: manipulation;
+
+  @media (max-width: 768px) {
+    padding: 8px 16px;
+  }
 
   @media (max-width: 480px) {
-    padding: 8px 14px;
+    padding: 6px 10px;
     border-radius: var(--radius-xl);
+    gap: 2px;
   }
 }
 
@@ -127,11 +138,16 @@
       background: var(--accent-red-hover);
       box-shadow: 0 4px 16px rgba(234, 67, 53, 0.5);
     }
+
+    @media (max-width: 480px) {
+      width: 42px;
+      height: 42px;
+    }
   }
 
   @media (max-width: 480px) {
-    width: 40px;
-    height: 40px;
+    width: 38px;
+    height: 38px;
   }
 }
 

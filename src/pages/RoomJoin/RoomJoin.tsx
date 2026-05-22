@@ -46,8 +46,6 @@ const RoomJoin = () => {
       }
       
       let stream: MediaStream | null = null;
-      let videoAllowed = true;
-      let audioAllowed = true;
 
       try {
         stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
@@ -55,19 +53,15 @@ const RoomJoin = () => {
         console.warn('Failed to capture both video and audio for preview, trying video only:', err);
         try {
           stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
-          audioAllowed = false;
           setMicOn(false);
         } catch (errVideo) {
           console.warn('Failed to capture video for preview, trying audio only:', errVideo);
           try {
             stream = await navigator.mediaDevices.getUserMedia({ video: false, audio: true });
-            videoAllowed = false;
             setCameraOn(false);
           } catch (errAudio) {
             console.warn('Failed to capture audio/video for preview, using empty stream:', errAudio);
             stream = new MediaStream();
-            videoAllowed = false;
-            audioAllowed = false;
             setCameraOn(false);
             setMicOn(false);
           }
@@ -114,6 +108,7 @@ const RoomJoin = () => {
       socket.off('FE-error-user-exist', handleErrorUserExist);
       stopPreview();
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [navigate, userName, roomName, startPreview, stopPreview]);
 
   const toggleCamera = () => {

@@ -156,34 +156,35 @@ video::-webkit-media-controls {
   /* Tablet layout (2 columns default for multi-user, full size for single) */
   .width-peer0 {
     width: 100% !important;
-    height: calc(100vh - 150px) !important;
+    height: calc(100dvh - 140px) !important;
   }
   .width-peer1, .width-peer2, .width-peer3 {
     width: calc(50% - 6px) !important;
-    height: calc(50vh - 80px) !important;
+    height: calc(50dvh - 75px) !important;
   }
   .width-peer4, .width-peer5, .width-peer6, .width-peer7, .width-peer8, .width-peer {
     width: calc(33.33% - 6px) !important;
-    height: calc(33.33vh - 60px) !important;
+    height: calc(33dvh - 55px) !important;
   }
 }
 
-@media screen and (max-width: 560px) {
+@media screen and (max-width: 480px) {
   /* Mobile layout: stack single/double users vertically; grid for 3+ */
+  /* Account for: header 44px + bottom bar ~72px + padding ~16px = ~132px overhead */
   .width-peer0 {
     width: 100% !important;
-    height: calc(100vh - 144px) !important;
+    height: calc(100dvh - 132px) !important;
   }
   .width-peer1 {
     width: 100% !important;
-    height: calc(50vh - 76px) !important;
+    height: calc(50dvh - 70px) !important;
   }
   .width-peer2, .width-peer3 {
-    width: calc(50% - 6px) !important;
-    height: calc(50vh - 76px) !important;
+    width: calc(50% - 4px) !important;
+    height: calc(50dvh - 70px) !important;
   }
   .width-peer4, .width-peer5, .width-peer6, .width-peer7, .width-peer8, .width-peer {
-    width: calc(50% - 6px) !important;
-    height: calc(33.33vh - 58px) !important;
+    width: calc(50% - 4px) !important;
+    height: calc(33dvh - 52px) !important;
   }
 }

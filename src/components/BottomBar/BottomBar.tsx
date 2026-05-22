@@ -65,7 +65,7 @@ const BottomBar: React.FC<BottomBarProps> = ({
             >
               <Icon icon={isMicOn ? FiMic : FiMicOff} size={20} />
             </button>
-            <span className="bar-label">{isMicOn ? 'Mute' : 'Unmuted'}</span>
+            <span className="bar-label">{isMicOn ? 'Mute' : 'Unmute'}</span>
           </div>
 
           {/* Camera + device picker */}

@@ -24,12 +24,25 @@ interface UserVideoAudio {
 // This bypasses simple-peer's replaceTrack which has stream-mutation side effects.
 function replaceVideoTrack(peer: any, newTrack: MediaStreamTrack | null) {
   try {
-    const pc = peer._pc as RTCPeerConnection | undefined;
-    if (!pc) return;
+    // simple-peer stores the RTCPeerConnection as _pc or _channel's pc
+    const pc: RTCPeerConnection | undefined = peer._pc || peer._channel?._pc;
+    if (!pc) {
+      console.warn('replaceVideoTrack: No _pc found on peer');
+      return;
+    }
     const senders = pc.getSenders();
-    const videoSender = senders.find((s) => s.track?.kind === 'video');
+    // Find the video sender — it may have a null track if video was previously removed
+    const videoSender = senders.find(
+      (s) => s.track?.kind === 'video' || (s as any).kind === 'video'
+    ) || senders.find(
+      (s) => !s.track && s !== senders.find((ss) => ss.track?.kind === 'audio')
+    );
     if (videoSender && newTrack) {
-      videoSender.replaceTrack(newTrack);
+      videoSender.replaceTrack(newTrack).catch((err: any) =>
+        console.error('replaceTrack failed:', err)
+      );
+    } else {
+      console.warn('replaceVideoTrack: No video sender found, senders:', senders.length);
     }
   } catch (e) {
     console.error('replaceVideoTrack error:', e);
@@ -61,6 +74,15 @@ const Room = () => {
   const screenTrackRef = useRef<MediaStreamTrack | null>(null);
   const userStream = useRef<MediaStream | null>(null);
 
+  // ICE servers for WebRTC (STUN for NAT traversal)
+  const iceConfig = useRef({
+    iceServers: [
+      { urls: 'stun:stun.l.google.com:19302' },
+      { urls: 'stun:stun1.l.google.com:19302' },
+      { urls: 'stun:stun2.l.google.com:19302' },
+    ],
+  });
+
   // ── Main effect: media + socket ──────────────────────────
   useEffect(() => {
     navigator?.mediaDevices?.enumerateDevices().then((devices) => {
@@ -73,7 +95,7 @@ const Room = () => {
         return;
       }
       try {
-        let stream: MediaStream | null = null;
+        let stream: MediaStream = new MediaStream();
         let videoAllowed = true;
         let audioAllowed = true;
 
@@ -125,42 +147,30 @@ const Room = () => {
           audio: finalAudioState,
         });
 
+        // ── Helper: destroy & remove a peer by ID ──
+        const destroyPeerById = (id: string) => {
+          const existing = peersRef.current.find((p) => p.peerID === id);
+          if (existing?.peer) {
+            try { existing.peer.destroy(); } catch (e) { /* */ }
+          }
+          peersRef.current = peersRef.current.filter((p) => p.peerID !== id);
+        };
+
         // ── Users already in room call us ──
         socket.on('FE-user-join', (users: { userId: string; info: any }[]) => {
-          const newPeers: any[] = [];
           users.forEach(({ userId, info }) => {
             if (!info || info.userName === currentUser) return;
-            const existing = findPeer(userId);
-            if (!existing) {
-              const peer: any = createPeer(userId, socket.id as string, stream);
-              peer.userName = info.userName;
-              peer.peerID = userId;
-              peersRef.current.push({ peerID: userId, peer, userName: info.userName });
-              newPeers.push(peer);
-              // Initialise this user's AV state from server's authoritative data
-              setUserVideoAudio((prev) => ({
-                ...prev,
-                [info.userName]: {
-                  video: typeof info.video === 'boolean' ? info.video : true,
-                  audio: typeof info.audio === 'boolean' ? info.audio : true,
-                },
-              }));
-            } else {
-              newPeers.push(existing.peer);
-            }
-          });
-          setPeers(newPeers);
-        });
+            // Only create peer if we don't already have one for this user
+            const existing = peersRef.current.find((p) => p.peerID === userId);
+            if (existing) return; // Already connected, skip
 
-        // ── New user calling us ──
-        socket.on('FE-receive-call', ({ signal, from, info }: any) => {
-          if (!info) return;
-          const existing = findPeer(from);
-          if (!existing) {
-            const peer: any = addPeer(signal, from, stream);
+            const currentStream = userStream.current || stream;
+            const peer: any = createPeer(userId, socket.id as string, currentStream);
             peer.userName = info.userName;
-            peersRef.current.push({ peerID: from, peer, userName: info.userName });
+            peer.peerID = userId;
+            peersRef.current.push({ peerID: userId, peer, userName: info.userName });
             setPeers((prev) => [...prev, peer]);
+            // Initialise this user's AV state from server's authoritative data
             setUserVideoAudio((prev) => ({
               ...prev,
               [info.userName]: {
@@ -168,13 +178,41 @@ const Room = () => {
                 audio: typeof info.audio === 'boolean' ? info.audio : true,
               },
             }));
+          });
+        });
+
+        // ── New user calling us ──
+        socket.on('FE-receive-call', ({ signal, from, info }: any) => {
+          if (!info) return;
+          const existing = peersRef.current.find((p) => p.peerID === from);
+          if (existing?.peer && !existing.peer.destroyed) {
+            // Already have an active connection — don't create a duplicate
+            return;
           }
+          // Destroy stale/broken peer if any
+          destroyPeerById(from);
+
+          const currentStream = userStream.current || stream;
+          const peer: any = addPeer(signal, from, currentStream);
+          peer.userName = info.userName;
+          peersRef.current.push({ peerID: from, peer, userName: info.userName });
+          setPeers((prev) => {
+            const filtered = prev.filter((p) => p.peerID !== from);
+            return [...filtered, peer];
+          });
+          setUserVideoAudio((prev) => ({
+            ...prev,
+            [info.userName]: {
+              video: typeof info.video === 'boolean' ? info.video : true,
+              audio: typeof info.audio === 'boolean' ? info.audio : true,
+            },
+          }));
         });
 
         // ── Our offer accepted ──
         socket.on('FE-call-accepted', ({ signal, answerId }: any) => {
-          const peerObj = findPeer(answerId);
-          if (peerObj?.peer) {
+          const peerObj = peersRef.current.find((p) => p.peerID === answerId);
+          if (peerObj?.peer && !peerObj.peer.destroyed) {
             try { peerObj.peer.signal(signal); }
             catch (e) { console.error('FE-call-accepted signal error:', e); }
           }
@@ -182,9 +220,7 @@ const Room = () => {
 
         // ── User left ──
         socket.on('FE-user-leave', ({ userId }: any) => {
-          const peerObj = findPeer(userId);
-          if (peerObj?.peer) { try { peerObj.peer.destroy(); } catch (e) { /* */ } }
-          peersRef.current = peersRef.current.filter((p) => p.peerID !== userId);
+          destroyPeerById(userId);
           setPeers((prev) => prev.filter((p) => p.peerID !== userId));
         });
 
@@ -194,7 +230,7 @@ const Room = () => {
          * so we set state directly instead of toggling (eliminates desync).
          */
         socket.on('FE-toggle-camera', ({ userId, video, audio }: any) => {
-          const peerObj = findPeer(userId);
+          const peerObj = peersRef.current.find((p) => p.peerID === userId);
           if (!peerObj) return;
           setUserVideoAudio((prev) => ({
             ...prev,
@@ -220,35 +256,31 @@ const Room = () => {
       socket.off('FE-toggle-camera');
       peersRef.current.forEach(({ peer }) => { try { peer.destroy(); } catch (e) {} });
       peersRef.current = [];
+      setPeers([]);
       userStream.current?.getTracks().forEach((t) => t.stop());
+      userStream.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // ── WebRTC helpers ──────────────────────────────────────
   function createPeer(userId: string, caller: string, stream: MediaStream) {
-    const peer = new Peer({ initiator: true, trickle: false, stream });
+    const peer = new Peer({ initiator: true, trickle: false, stream, config: iceConfig.current });
     peer.on('signal', (signal: any) => {
       socket.emit('BE-call-user', { userToCall: userId, from: caller, signal });
     });
     peer.on('error', (err: any) => console.error('Peer error (create):', err));
-    peer.on('disconnect', () => { try { peer.destroy(); } catch (e) {} });
     return peer;
   }
 
   function addPeer(incomingSignal: any, callerId: string, stream: MediaStream) {
-    const peer = new Peer({ initiator: false, trickle: false, stream });
+    const peer = new Peer({ initiator: false, trickle: false, stream, config: iceConfig.current });
     peer.on('signal', (signal: any) => {
       socket.emit('BE-accept-call', { signal, to: callerId });
     });
     peer.on('error', (err: any) => console.error('Peer error (add):', err));
-    peer.on('disconnect', () => { try { peer.destroy(); } catch (e) {} });
     try { peer.signal(incomingSignal); } catch (e) { console.error('Incoming signal error:', e); }
     return peer;
-  }
-
-  function findPeer(id: string) {
-    return peersRef.current.find((p) => p.peerID === id);
   }
 
   // ── Stop screen sharing (used from button and track-ended event) ──
@@ -290,7 +322,9 @@ const Room = () => {
   }, [roomId, currentUser, navigate]);
 
   const toggleCameraAudio = useCallback((e: React.MouseEvent<HTMLElement>) => {
-    const target = (e.currentTarget as HTMLElement).getAttribute('data-switch') as 'video' | 'audio';
+    // Use closest() to reliably find data-switch even when touch hits a child element (SVG/path)
+    const el = (e.target as HTMLElement).closest('[data-switch]');
+    const target = el?.getAttribute('data-switch') as 'video' | 'audio' | null;
     if (!target) return;
 
     setUserVideoAudio((prev) => {

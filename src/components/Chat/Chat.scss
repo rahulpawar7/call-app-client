@@ -18,7 +18,7 @@
 
   @media (max-width: 768px) {
     position: absolute;
-    top: 56px; // below header
+    top: 0;
     right: 0;
     bottom: 0;
     z-index: 30;
@@ -29,6 +29,12 @@
       width: 100%;
       min-width: 0;
       max-width: 360px;
+    }
+  }
+
+  @media (max-width: 480px) {
+    &--open {
+      max-width: 100%;
     }
   }
 }
